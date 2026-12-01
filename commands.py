@@ -32,8 +32,12 @@ def dispatch(line: str):
     arg = arg.strip()
 
     if cmd == "/list":
-        # TODO(C): in "  1. Minh   (192.168.1.12)  online" theo udp_discovery.list_peers()
-        pass
+        peers = udp_discovery.list_peers()
+        if not peers:
+            ui.show_message("[*] No online users.")
+        else:
+            lines = [f"  {num}. {name:<8} ({ip})  {status}" for num, name, ip, status in peers]
+            ui.show_message("\n".join(lines))
     elif cmd == "/chat" and arg:
         tcp_chat.open_chat(arg)
     elif cmd == "/send" and arg:

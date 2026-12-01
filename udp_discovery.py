@@ -39,7 +39,26 @@ def broadcaster(bcast_addr: str = config.BROADCAST_ADDR):
     #       with state.lock: lấy name, port, status
     #       s.sendto(protocol.pack_hello(...), (bcast_addr, config.UDP_PORT))
     #       time.sleep(config.HELLO_INTERVAL)
-    raise NotImplementedError
+    sock = make_socket()
+    try:
+        while state.running.is_set():
+            with state.lock:
+                my_name = state.my_name
+                my_tcp_port = state.my_tcp_port
+                my_status = state.my_status
+
+            if my_name and my_tcp_port:
+                packet = protocol.pack_hello(my_name, my_tcp_port, my_status)
+                try:
+                    sock.sendto(packet, (bcast_addr, config.UDP_PORT))
+                except OSError:
+                    pass
+
+            if state.running.wait(config.HELLO_INTERVAL):
+                break
+    finally:
+        sock.close()
+    
 
 
 def listener():
@@ -50,7 +69,66 @@ def listener():
     Gợi ý: s.settimeout(1) để định kỳ quét timeout dù không có gói đến.
     """
     # TODO(A)
-    raise NotImplementedError
+    sock = make_socket()
+    sock.settimeout(1.0)
+    try:
+        while state.running.is_set():
+            now = time.time()
+            joined_msgs = []
+            left_msgs = []
+
+            try:
+                data, (ip, _) = sock.recvfrom(4096)
+            except socket.timeout:
+                data = None
+                ip = None
+            except OSError:
+                if not state.running.is_set():
+                    break
+                data = None
+                ip = None
+
+            with state.lock:
+                my_name = state.my_name
+                my_tcp_port = state.my_tcp_port
+
+                if data is not None:
+                    parsed = protocol.parse_hello(data)
+                    if parsed is not None:
+                        name, tcp_port, status = parsed
+                        is_self = (name == my_name and tcp_port == my_tcp_port)
+                        if not is_self:
+                            if name not in state.peers:
+                                state.peers[name] = state.Peer(
+                                    name=name,
+                                    ip=ip,
+                                    tcp_port=tcp_port,
+                                    status=status,
+                                    last_seen=now,
+                                )
+                                joined_msgs.append(f"[*] {name} is online")
+                            else:
+                                peer = state.peers[name]
+                                peer.ip = ip
+                                peer.tcp_port = tcp_port
+                                peer.status = status
+                                peer.last_seen = now
+
+                expired_names = [
+                    name
+                    for name, peer in state.peers.items()
+                    if (now - peer.last_seen) > config.PEER_TIMEOUT
+                ]
+                for name in expired_names:
+                    del state.peers[name]
+                    left_msgs.append(f"[*] {name} went offline")
+
+            for msg in joined_msgs:
+                ui.show_message(msg)
+            for msg in left_msgs:
+                ui.show_message(msg)
+    finally:
+        sock.close()
 
 
 def start(bcast_addr: str = config.BROADCAST_ADDR):
@@ -62,10 +140,20 @@ def start(bcast_addr: str = config.BROADCAST_ADDR):
 def list_peers():
     """Cho lệnh /list: trả về danh sách [(số, name, ip, status)], đã sắp xếp ổn định."""
     # TODO(A)
-    raise NotImplementedError
+    with state.lock:
+        ordered = sorted(state.peers.values(), key=lambda p: p.name.lower())
+        return [
+            (idx, p.name, p.ip, p.status)
+            for idx, p in enumerate(ordered, start=1)
+        ]
+    
 
 
 def set_status(status: str) -> bool:
     """Cho lệnh /status <online|away>. Trả False nếu status không hợp lệ."""
     # TODO(A): kiểm tra config.STATUSES, ghi state.my_status trong lock
-    raise NotImplementedError
+    if status not in config.STATUSES:
+        return False
+    with state.lock:
+        state.my_status = status
+    return True

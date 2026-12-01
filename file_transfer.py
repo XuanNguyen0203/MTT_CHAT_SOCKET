@@ -14,11 +14,10 @@ import state
 import ui
 
 
+# [TẠM-B]
 def send_file_async(path: str):
-    """Cho /send <file>. Kiểm tra file tồn tại NGAY (báo lỗi nếu không), rồi tạo thread
-    chạy _send_file. Gửi cho state.current_partner; chưa chat -> báo lỗi ngắn."""
-    # TODO(C)
-    raise NotImplementedError
+    """Cho /send <file>. Bản tạm của B để chương trình không crash khi gõ /send."""
+    ui.show_message("[!] /send chưa làm (chờ module C hoàn thiện)")
 
 
 def _send_file(path: str, sock: socket.socket):
@@ -29,9 +28,32 @@ def _send_file(path: str, sock: socket.socket):
     raise NotImplementedError
 
 
+# [TẠM-B]
 def receive_file(sock: socket.socket, filename: str, size: int):
     """Nhận đúng `size` byte (protocol.recv_exact hoặc vòng recv) và ghi vào downloads/.
     - Dùng os.path.basename(filename) để chống đường dẫn lạ (ví dụ ../../x).
-    - Lỗi giữa chừng -> xóa file dở + ui.show_message báo lỗi."""
-    # TODO(C)
-    raise NotImplementedError
+    - Lỗi giữa chừng -> xóa file dở + ui.show_message báo lỗi.
+    """
+    clean_filename = os.path.basename(filename)
+    os.makedirs(config.DOWNLOAD_DIR, exist_ok=True)
+    filepath = os.path.join(config.DOWNLOAD_DIR, clean_filename)
+
+    remaining = size
+    try:
+        with open(filepath, "wb") as f:
+            while remaining > 0:
+                chunk_len = min(config.CHUNK_SIZE, remaining)
+                chunk = sock.recv(chunk_len)
+                if not chunk:
+                    raise ConnectionError("Kết nối bị ngắt khi đang nhận file")
+                f.write(chunk)
+                remaining -= len(chunk)
+        ui.show_message(f"[*] Đã nhận xong file {clean_filename} ({size} bytes) -> {filepath}")
+    except Exception as e:
+        if os.path.exists(filepath):
+            try:
+                os.remove(filepath)
+            except OSError:
+                pass
+        ui.show_message(f"[!] Lỗi khi nhận file {clean_filename}: {e}")
+        raise

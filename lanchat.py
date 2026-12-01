@@ -34,7 +34,7 @@ def main():
         ui.input_loop(commands.dispatch)      # MAIN thread: đọc phím, chạy lệnh
     finally:
         state.running.clear()
-        # TODO: gửi BYE cho các chat đang mở, đóng socket
+        tcp_chat.shutdown()
         print("[*] Bye!")
 
 

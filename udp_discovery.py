@@ -30,124 +30,123 @@ def make_socket():
     return s
 
 
-# [TẠM-B]
 def broadcaster(bcast_addr: str = config.BROADCAST_ADDR):
     """Thread: gửi presence định kỳ. Đọc state.my_name/my_tcp_port/my_status MỖI VÒNG
     (có lock) để /status đổi được ngay."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    s.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
+    # Chỉ dùng socket gửi (không bind UDP_PORT để tránh tranh nhận gói với listener trên Windows)
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     try:
         while state.running.is_set():
             with state.lock:
-                name = state.my_name
-                port = state.my_tcp_port
-                status = state.my_status
+                my_name = state.my_name
+                my_tcp_port = state.my_tcp_port
+                my_status = state.my_status
 
-            if name and port:
-                packet = protocol.pack_hello(name, port, status)
+            if my_name and my_tcp_port:
+                packet = protocol.pack_hello(my_name, my_tcp_port, my_status)
                 try:
-                    s.sendto(packet, (bcast_addr, config.UDP_PORT))
+                    sock.sendto(packet, (bcast_addr, config.UDP_PORT))
                 except OSError:
                     pass
 
-            # Ngủ ngắt quãng để tắt nhanh khi shutdown
+            # Ngủ ngắt quãng theo HELLO_INTERVAL để thoát nhanh khi state.running.clear()
             for _ in range(int(config.HELLO_INTERVAL * 10)):
                 if not state.running.is_set():
                     break
                 time.sleep(0.1)
     finally:
-        try:
-            s.close()
-        except OSError:
-            pass
+        sock.close()
 
 
-# [TẠM-B]
 def listener():
     """Thread: nhận HELLO từ người khác (bỏ qua gói của chính mình).
     - Peer mới -> thêm vào state.peers + ui.show_message("[*] <name> is online")
     - Peer cũ  -> cập nhật last_seen, status
     - Peer im lặng quá config.PEER_TIMEOUT giây -> xóa + ui.show_message("[*] <name> went offline")
     """
-    try:
-        s = make_socket()
-    except OSError as e:
-        ui.show_message(f"[!] Cannot bind UDP discovery socket: {e}")
-        return
-
-    s.settimeout(1.0)
+    sock = make_socket()
+    sock.settimeout(1.0)
     try:
         while state.running.is_set():
-            # 1. Nhận gói tin UDP nếu có
-            try:
-                data, addr = s.recvfrom(1024)
-                parsed = protocol.parse_hello(data)
-                if parsed is not None:
-                    name, tcp_port, status = parsed
-                    new_peer_name = None
-                    with state.lock:
-                        if name != state.my_name:
-                            is_new = name not in state.peers
-                            state.peers[name] = state.Peer(
-                                name=name,
-                                ip=addr[0],
-                                tcp_port=tcp_port,
-                                status=status,
-                                last_seen=time.time(),
-                            )
-                            if is_new:
-                                new_peer_name = name
+            now = time.time()
+            joined_msgs = []
+            left_msgs = []
 
-                    if new_peer_name:
-                        ui.show_message(f"[*] {new_peer_name} is online")
-            except (socket.timeout, BlockingIOError):
-                pass
+            try:
+                data, (ip, _) = sock.recvfrom(4096)
+            except socket.timeout:
+                data = None
+                ip = None
             except OSError:
                 if not state.running.is_set():
                     break
+                data = None
+                ip = None
 
-            # 2. Quét timeout các peer
-            now = time.time()
-            timed_out_peers = []
             with state.lock:
-                for pname, peer_obj in list(state.peers.items()):
-                    if now - peer_obj.last_seen > config.PEER_TIMEOUT:
-                        timed_out_peers.append(pname)
-                        del state.peers[pname]
+                my_name = state.my_name
+                my_tcp_port = state.my_tcp_port
 
-            for pname in timed_out_peers:
-                ui.show_message(f"[*] {pname} went offline")
+                if data is not None:
+                    parsed = protocol.parse_hello(data)
+                    if parsed is not None:
+                        name, tcp_port, status = parsed
+                        is_self = (name == my_name and tcp_port == my_tcp_port)
+                        if not is_self:
+                            if name not in state.peers:
+                                state.peers[name] = state.Peer(
+                                    name=name,
+                                    ip=ip,
+                                    tcp_port=tcp_port,
+                                    status=status,
+                                    last_seen=now,
+                                )
+                                joined_msgs.append(f"[*] {name} is online")
+                            else:
+                                peer = state.peers[name]
+                                peer.ip = ip
+                                peer.tcp_port = tcp_port
+                                peer.status = status
+                                peer.last_seen = now
+
+                expired_names = [
+                    name
+                    for name, peer in state.peers.items()
+                    if (now - peer.last_seen) > config.PEER_TIMEOUT
+                ]
+                for name in expired_names:
+                    del state.peers[name]
+                    left_msgs.append(f"[*] {name} went offline")
+
+            for msg in joined_msgs:
+                ui.show_message(msg)
+            for msg in left_msgs:
+                ui.show_message(msg)
     finally:
-        try:
-            s.close()
-        except OSError:
-            pass
+        sock.close()
 
 
-# [TẠM-B]
 def start(bcast_addr: str = config.BROADCAST_ADDR):
     """Khởi động 2 thread (daemon). Gọi từ lanchat.py."""
     threading.Thread(target=broadcaster, args=(bcast_addr,), daemon=True).start()
     threading.Thread(target=listener, daemon=True).start()
 
 
-# [TẠM-B]
 def list_peers():
     """Cho lệnh /list: trả về danh sách [(số, name, ip, status)], đã sắp xếp ổn định."""
     with state.lock:
-        sorted_names = sorted(state.peers.keys())
+        ordered = sorted(state.peers.values(), key=lambda p: p.name.lower())
         return [
-            (i + 1, name, state.peers[name].ip, state.peers[name].status)
-            for i, name in enumerate(sorted_names)
+            (idx, p.name, p.ip, p.status)
+            for idx, p in enumerate(ordered, start=1)
         ]
 
 
-# [TẠM-B]
 def set_status(status: str) -> bool:
     """Cho lệnh /status <online|away>. Trả False nếu status không hợp lệ."""
     if status not in config.STATUSES:
         return False
     with state.lock:
         state.my_status = status
-    ui.show_message(f"[*] Status set to {status}")
     return True

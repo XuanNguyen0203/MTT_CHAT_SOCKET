@@ -48,7 +48,8 @@ def dispatch(line: str):
     elif cmd == "/leave":
         tcp_chat.leave_chat()
     elif cmd == "/status" and arg in config.STATUSES:
-        udp_discovery.set_status(arg)
+        if udp_discovery.set_status(arg):
+            ui.show_message(f"[*] Status set to {arg}")
     elif cmd == "/help":
         ui.show_message(HELP)
     elif cmd == "/quit":

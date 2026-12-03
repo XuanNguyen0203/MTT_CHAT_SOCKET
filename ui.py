@@ -79,7 +79,16 @@ def _redraw():
 
 # TODO(C): hiển thị % tiến độ file trên 1 dòng cập nhật tại chỗ. show_message luôn xuống dòng
 #          nên cần hàm riêng, ví dụ show_progress(text) dùng CLEAR_LINE + text + "\r" rồi vẽ lại prompt.
-
+def show_progress(text: str, done: bool = False):
+    """Hiển thị % tiến độ file trên 1 dòng cập nhật tại chỗ.
+    - done=False: ghi đè dòng hiện tại bằng CLEAR_LINE + text.
+    - done=True : chốt dòng, xuống dòng và vẽ lại PROMPT + buffer đang gõ dở.
+    """
+    with screen_lock:
+        sys.stdout.write(CLEAR_LINE + text)
+        if done:
+            sys.stdout.write("\n" + PROMPT + buffer)
+        sys.stdout.flush()
 
 def input_loop(on_line):
     """Vòng đọc phím của MAIN thread. on_line(text) -> False thì thoát."""

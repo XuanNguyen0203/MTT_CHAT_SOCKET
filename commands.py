@@ -32,14 +32,11 @@ def dispatch(line: str):
     arg = arg.strip()
 
     if cmd == "/list":
-        # [TẠM-B]
         peers = udp_discovery.list_peers()
         if not peers:
-            ui.show_message("  (No peers online)")
+            ui.show_message("[*] No online users.")
         else:
-            lines = ["Online users:"]
-            for idx, name, ip, status in peers:
-                lines.append(f"  {idx}. {name:<12} ({ip})  {status}")
+            lines = [f"  {num}. {name:<8} ({ip})  {status}" for num, name, ip, status in peers]
             ui.show_message("\n".join(lines))
     elif cmd == "/chat" and arg:
         tcp_chat.open_chat(arg)

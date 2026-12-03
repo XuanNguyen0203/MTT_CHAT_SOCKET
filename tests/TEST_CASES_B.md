@@ -1,6 +1,6 @@
 # Tài Liệu Đặc Tả Test Case — Module B (TCP Chat & Xử Lý Lỗi)
 
-Tài liệu này chỉ đặc tả các ca kiểm thử thuộc phạm vi của **thành viên B** (`tcp_chat.py`, hợp đồng framing TCP và xử lý lỗi kết nối) trong file duy nhất [`dev/test_b.py`](test_b.py) — **không lấn sang phần A** (`udp_discovery.py`) hay **phần C** (`ui.py`, `commands.py`, `file_transfer.py`).
+Tài liệu này chỉ đặc tả các ca kiểm thử thuộc phạm vi của **thành viên B** (`tcp_chat.py`, hợp đồng framing TCP và xử lý lỗi kết nối) trong file duy nhất [`tests/test_b.py`](test_b.py) — **không lấn sang phần A** (`udp_discovery.py`) hay **phần C** (`ui.py`, `commands.py`, `file_transfer.py`).
 
 Tổng cộng: **34 test cases** chia thành 3 nhóm.
 
@@ -8,13 +8,16 @@ Tổng cộng: **34 test cases** chia thành 3 nhóm.
 
 ```powershell
 # Chạy toàn bộ 34 test cases của Module B
-python dev/test_b.py
+python tests/test_b.py
 
 # Chạy chi tiết từng test case
-python -m unittest dev/test_b.py -v
+python -m unittest tests/test_b.py -v
+
+# Chạy toàn bộ test cả nhóm trong thư mục tests/
+python -m unittest discover -s tests -v
 
 # Chạy lặp 30 lần để phát hiện lỗi chập chờn (flaky / race condition)
-python dev/run_tests_repeat.py
+python tests/run_tests_repeat.py
 ```
 
 ---

@@ -85,9 +85,9 @@ Sau khi A và C ghi đè code thật vào repository, hãy chạy bộ kiểm th
 cd c:\NAM3_HK1\SOCKET\MemB\MTT_CHAT_SOCKET
 
 # Chạy test suite
-python dev/test_b.py
-# Hoặc:
-python -m unittest dev/test_b.py -v
+python tests/test_b.py
+# Hoặc chạy toàn bộ thư mục tests/:
+python -m unittest discover -s tests -v
 ```
 
 ### Các kịch bản test suite kiểm tra:

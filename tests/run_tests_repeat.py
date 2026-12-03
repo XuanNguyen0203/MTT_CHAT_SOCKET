@@ -1,7 +1,7 @@
 """Script chạy lặp kiểm thử tự động để phát hiện lỗi chập chờn (flaky tests).
 Mặc định chạy 30 lần, dừng ngay khi phát hiện lần chạy thất bại.
 Cách dùng:
-    python dev/run_tests_repeat.py [--count 30]
+    python tests/run_tests_repeat.py [--count 30]
 """
 import argparse
 import io
@@ -11,11 +11,12 @@ import time
 import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
-import dev.test_b as test_b
+sys.path.insert(0, os.path.abspath(os.path.dirname(__file__)))
+import test_b
 
 
 def run_repeat(count: int = 30) -> bool:
-    print(f"[*] Bắt đầu chạy lặp bộ kiểm thử dev/test_b.py ({count} lần)...")
+    print(f"[*] Bắt đầu chạy lặp bộ kiểm thử tests/test_b.py ({count} lần)...")
     loader = unittest.TestLoader()
     suite = loader.loadTestsFromModule(test_b)
     num_tests = suite.countTestCases()
